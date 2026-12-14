@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% set button_label = "Verify my email" %}
+
+{% block content %}
+<p style="margin:0 0 16px;">Thanks for signing up! Please confirm your email address to unlock all features of your account.</p>
+{% endblock %}
+
+{% block footer_note %}
+<p style="margin:0; font-size:13px; color:#64748b;">The link expires in {{ expires_in }}. If you didn't create an account, you can ignore this email.</p>
+{% endblock %}

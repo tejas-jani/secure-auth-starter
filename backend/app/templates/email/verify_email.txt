@@ -1,0 +1,9 @@
+Hi {{ name }},
+
+Thanks for signing up! Please confirm your email address by opening this link:
+
+{{ link }}
+
+The link expires in {{ expires_in }}. If you didn't create an account, you can ignore this email.
+
+{{ app_name }}

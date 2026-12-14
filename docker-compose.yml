@@ -1,0 +1,73 @@
+# One-command setup: docker compose up --build
+# App: http://localhost:3000   API docs: http://localhost:8000/docs   Emails: http://localhost:8025
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: auth_db
+    ports:
+      - "5433:5432" # 5433 on the host so it doesn't clash with a local PostgreSQL
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d auth_db"]
+      interval: 3s
+      retries: 10
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@db:5432/auth_db
+      # Dev-only fallback; set JWT_SECRET_KEY in your shell or a root .env for anything real.
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-only-insecure-secret-change-me-0123456789}
+      FRONTEND_URL: http://localhost:3000
+      CORS_ORIGINS: '["http://localhost:3000"]' # the frontend calls the API directly
+      BLOCK_DISPOSABLE_EMAILS: "false" # register test accounts with any address
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck: # healthy once migrations have run and the API is serving
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
+      interval: 3s
+      retries: 20
+
+  worker:
+    build: ./backend
+    command: ["python", "-m", "app.worker"] # sends queued emails; view them with: docker compose logs -f worker
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@db:5432/auth_db
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-only-insecure-secret-change-me-0123456789}
+      FRONTEND_URL: http://localhost:3000
+      EMAIL_SERVICE_ENABLED: "true" # deliver to Mailpit instead of only logging the link
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_USE_TLS: "false"
+    depends_on:
+      backend:
+        condition: service_healthy # the backend container runs the migrations first
+      mailpit:
+        condition: service_started
+
+  mailpit: # local inbox that catches every email the app sends: http://localhost:8025
+    image: axllent/mailpit
+    ports:
+      - "8025:8025"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Called by the browser, so it must be the host-visible address, not http://backend:8000
+        NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
+        SITE_URL: http://localhost:3000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
